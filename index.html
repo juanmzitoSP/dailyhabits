@@ -1093,7 +1093,7 @@ const A={
  act:v=>doAct(v),
  tab:v=>{tab=v;closeSheet();render();window.scrollTo(0,0);if(v==='today')requestAnimationFrame(()=>renderPods(false))},
  new:()=>{closeSheet();setTimeout(()=>openForm(null),sroot.hidden?0:310)},
- all:()=>openAll(),
+ all:()=>openAll(),settings:()=>openSettings(),close:()=>closeSheet(),
  cal:()=>{tab=tab==='cal'?'today':'cal';closeSheet();render();window.scrollTo(0,0)},
  'cv-mode':v=>{CV.mode=v;render()},
  'cv-step':v=>{cvStep(+v);render()},
