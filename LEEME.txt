@@ -1,0 +1,29 @@
+DAILY HABITS - VERSION WEB (GitHub Pages)
+
+1. Entra a github.com y crea una cuenta gratis (si no tienes).
+2. Arriba a la derecha: "+" -> "New repository".
+   - Nombre: dailyhabits
+   - Marca "Public"
+   - Click "Create repository".
+3. En la pagina del repo: "uploading an existing file".
+   Arrastra TODO lo que hay dentro de esta carpeta (index.html, sw.js,
+   manifest.webmanifest y las carpetas img e icons). Luego "Commit changes".
+4. En el repo: Settings -> Pages -> "Deploy from a branch"
+   -> Branch: main, carpeta: / (root) -> Save.
+5. Espera 1-2 minutos. Tu app queda en:
+   https://TU-USUARIO.github.io/dailyhabits/
+
+TRUCO: si nombras el repo exactamente TU-USUARIO.github.io
+(por ejemplo juanmz.github.io), la app queda en https://juanmz.github.io/
+
+INSTALAR EN EL IPHONE: abre el link en Safari -> Compartir ->
+"Agregar a pantalla de inicio". Se abre en pantalla completa con su icono.
+
+ACTUALIZAR LA APP: sube el archivo cambiado y en sw.js cambia
+VERSION='daily-habits-v1' a v2, v3... asi los telefonos bajan la version nueva.
+
+DOMINIO PROPIO (.com o .org): compralo, luego en Settings -> Pages ->
+"Custom domain" escribelo y sigue las instrucciones de DNS que te da GitHub.
+
+Nota: los habitos se guardan en el navegador de cada persona (sin cuentas
+ni sincronizacion). La version web no manda notificaciones.
