@@ -416,6 +416,8 @@ html.mph .navlp,html.mlp .navph,html.mph .foot,html.mph .hlp,html.mlp .hph{displ
 <div class="toast" id="toast" role="status"><p></p><button data-a="undo">Undo</button></div>
 <div class="sroot" id="sroot" hidden><div class="bd" data-a="close"></div><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 
+<script src="firebase-config.js"></script>
+<script src="cloud.js" async></script>
 <script>
 {
 const HN=window.HabitNative||{isNative:false};
@@ -735,8 +737,8 @@ const SYNC={db:null,meta:null,days:null,ready:false,status:'local',dirty:new Set
    finally{days.forEach(k=>this.inflight.delete(k));this.writing--}})}
 };
 function setSync(s){SYNC.status=s;const f=$('#footsync');if(f)f.textContent=syncText()+' Light and dark follow your system setting.';if(sheetKind==='settings')reSheet()}
-function syncText(){return{synced:'Synced with your other devices.',connecting:'Connecting to sync…',slow:'Sync is taking a while. Your changes are kept here.',error:'Sync hit a problem. Your changes are kept on this device.',full:'Sync storage is full, so new changes stay on this device.',local:'Saved in this browser only. Open this app while signed in to claude.ai to sync your devices.'}[SYNC.status]||''}
-function syncRow(){const s=SYNC.status;return`<div class="syncrow"><i class="${s==='synced'?'ok':s==='local'||s==='connecting'?'':'warn'}"></i><span>${esc(syncText())}</span></div>`}
+function syncText(){return{synced:'Synced with your other devices.',connecting:'Connecting to sync…',slow:'Sync is taking a while. Your changes are kept here.',error:'Sync hit a problem. Your changes are kept on this device.',full:'Sync storage is full, so new changes stay on this device.',local:'Saved on this device only.',signedout:'Saved on this device only. Sign in to sync your phone and computer.'}[SYNC.status]||''}
+function syncRow(){const s=SYNC.status;return`<div class="syncrow"><i class="${s==='synced'?'ok':s==='local'||s==='signedout'||s==='connecting'?'':'warn'}"></i><span>${esc(syncText())}</span></div>`}
 function applyMeta(d){if(!d||SYNC.t||SYNC.writing)return;const o={habits:d.habits,log:S.log,reads:S.reads,joined:d.joined,set:d.set};if(!valid(o))return;S=norm(o);SYNC.metaJ=JSON.stringify({habits:d.habits,joined:d.joined,set:d.set,v:2});SC=null;cache()}
 function dayFrom(k,d){if(SYNC.dirty.has(k)||SYNC.inflight.has(k))return;const log=d&&d.log&&typeof d.log==='object'?JSON.parse(JSON.stringify(d.log)):{},rd=d&&d.reads&&typeof d.reads==='object'?JSON.parse(JSON.stringify(d.reads)):{};
  if(Object.keys(log).length)S.log[k]=log;else delete S.log[k];S.reads=S.reads||{};if(Object.keys(rd).length)S.reads[k]=rd;else delete S.reads[k]}
@@ -755,14 +757,19 @@ const PLAN2=[];
 function addPlan(){if(S.set.plan16)return;const have=new Set(S.habits.map(h=>lc(h.name)));let n=0;
  for(const p of PLAN16){if(have.has(lc(p.name)))continue;S.habits.push({id:uid(),name:p.name,icon:p.icon,color:p.color,tod:[p.tod],rep:p.rep||{t:'days',d:[0,1,2,3,4,5,6]},goal:1,unit:'',rem:p.rem||'',timer:p.timer||0,note:p.note,paused:false,created:T0(),kind:'habit',book:'',author:'',bookPages:0});n++}
  S.set.plan16=true;save();if(n)toast(`${n} habits added to your plan`)}
-async function startSync(){let db=null,user=null,id=null;
- try{if(window.claude&&claude.use){[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);id=user?await user.id():null}}catch(e){}
- if(!db||!id){setSync('local');addPlan();addPlan2();render();return}
- SYNC.db=db;SYNC.meta=db.doc('data/users/'+id+'/meta');SYNC.days=SYNC.meta.collection('days');setSync('connecting');
+function cloudReady(){return new Promise(r=>{if(window.HabitCloud)return r(window.HabitCloud);const t=setTimeout(()=>r(null),10000);addEventListener('habitcloud',()=>{clearTimeout(t);r(window.HabitCloud)},{once:true})})}
+async function startSync(){const C=await cloudReady();CLOUD=C;
+ if(!C||!C.configured){setSync('local');render();return}
+ C.onChange(u=>{if(u&&!SYNC.meta)beginSync(u.uid);else if(!u&&SYNC.meta){location.reload();return}if(sheetKind==='settings')reSheet()});
+ const u=await C.ready();
+ if(!u){if(!SYNC.meta){setSync('signedout');render()}return}
+ if(!SYNC.meta)beginSync(u.uid)}
+function beginSync(id){const db=CLOUD.db;
+ SYNC.db=db;SYNC.meta=db.doc('users/'+id);SYNC.days=SYNC.meta.collection('days');setSync('connecting');
  const timer=setTimeout(()=>{if(!SYNC.ready)setSync('slow')},10000);let metaOk=false,daysOk=false,metaExists=false;
  const ready=()=>{if(SYNC.ready||!metaOk||!daysOk)return;clearTimeout(timer);SYNC.ready=true;
   if(!metaExists){SYNC.full=true}else{S.log={};S.reads={};if(SYNC.lastQs)for(const d of SYNC.lastQs.docs)if(/^\d{4}-\d\d-\d\d$/.test(d.id))dayFrom(d.id,d.data());cache()}
-  setSync('synced');addPlan();addPlan2();SYNC.push(!metaExists);render()};
+  setSync('synced');SYNC.push(!metaExists);render()};
  SYNC.meta.onSnapshot(snap=>{if(!SYNC.ready){if(snap.exists)applyMeta(snap.data());if(!snap.metadata.fromCache){metaOk=true;metaExists=snap.exists;ready()}else render();return}
   if(snap.exists&&!snap.metadata.hasPendingWrites){applyMeta(snap.data());render()}},()=>{clearTimeout(timer);setSync('error')});
  SYNC.days.onSnapshot(qs=>{SYNC.lastQs=qs;if(SYNC.ready){applyDays(qs);render()}else{for(const d of qs.docs)SYNC.remoteDays.add(d.id);if(!qs.metadata.fromCache){daysOk=true;ready()}}},()=>{clearTimeout(timer);setSync('error')});
@@ -811,8 +818,30 @@ function openAll(){openSheet('all',()=>{sheet.innerHTML=shell('All habits',`<div
 
 /* settings */
 let resetC=false,restoreErr='';
+let CLOUD=null;const ACC={email:'',pw:'',mode:'in',busy:false,msg:'',err:''};
+function accErr(e){const c=e&&e.code||'';return({'auth/invalid-credential':'That email and password don’t match.','auth/wrong-password':'That email and password don’t match.','auth/user-not-found':'No account uses that email. Tap Create account.','auth/invalid-login-credentials':'That email and password don’t match.','auth/email-already-in-use':'That email already has an account. Tap Sign in instead.','auth/weak-password':'Use at least 6 characters for the password.','auth/invalid-email':'That email address doesn’t look right.','auth/missing-password':'Type your password.','auth/network-request-failed':'No internet connection. Try again when you’re online.','auth/too-many-requests':'Too many tries. Wait a few minutes and try again.','auth/operation-not-allowed':'Email sign-in isn’t turned on in Firebase yet.'})[c]||'Something went wrong. Try again.'}
+function accountPanel(){const C=CLOUD;
+ if(!C||!C.configured)return`<div class="panel" style="margin-top:0"><h3>Sync</h3>${syncRow()}<p class="small">Sync isn’t set up on this copy of the app yet.</p></div>`;
+ const u=C.user();
+ if(u)return`<div class="panel" style="margin-top:0"><h3>Account</h3><p style="margin:0">Signed in as <b>${esc(u.email||'')}</b></p>${syncRow()}<button class="btn g" style="margin-top:14px" data-a="acc-out">Sign out</button></div>`;
+ const up=ACC.mode==='up';
+ return`<form class="panel acc" style="margin-top:0" novalidate><h3>${up?'Create your account':'Sign in to sync'}</h3><p style="margin:0;color:var(--mu)">Sign in the same way on your phone and your computer, and your habits stay the same on both.</p>
+ <button type="button" class="btn g" style="margin-top:14px" data-a="acc-google"${ACC.busy?' disabled':''}>Continue with Google</button><p class="small" style="text-align:center;margin:12px 0 0">or use email</p>
+ <label class="fl2" for="acc-email" style="display:block">Email</label><input class="in" id="acc-email" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(ACC.email)}">
+ <label class="fl2" for="acc-pw" style="display:block">Password</label><input class="in" id="acc-pw" type="password" autocomplete="${up?'new-password':'current-password'}" value="${esc(ACC.pw)}" placeholder="${up?'At least 6 characters':''}">
+ ${ACC.err?`<div class="err">${esc(ACC.err)}</div>`:''}${ACC.msg?`<p class="small" style="color:var(--mu)">${esc(ACC.msg)}</p>`:''}
+ <button class="btn" style="margin-top:14px" data-a="acc-go"${ACC.busy?' disabled':''}>${ACC.busy?'One moment…':up?'Create account':'Sign in'}</button>
+ <div class="two" style="margin-top:10px"><button type="button" class="btn g" data-a="acc-mode">${up?'I have an account':'Create account'}</button>${up?'':`<button type="button" class="btn g" data-a="acc-reset">Forgot password</button>`}</div>
+ <p class="small">If your account already has habits, they replace the ones on this device. If it’s new, this device’s habits are uploaded to it.</p></form>`}
+async function accGo(){const C=CLOUD;if(!C||ACC.busy)return;const e=ACC.email.trim(),p=ACC.pw;ACC.err='';ACC.msg='';
+ if(!e){ACC.err='Type your email.';return reSheet()}if(!p){ACC.err='Type your password.';return reSheet()}
+ ACC.busy=true;reSheet();try{await(ACC.mode==='up'?C.signUp(e,p):C.signIn(e,p));ACC.pw='';toast('Signed in. Syncing your habits')}catch(x){ACC.err=accErr(x)}ACC.busy=false;reSheet()}
+async function accReset(){const C=CLOUD,e=ACC.email.trim();ACC.err='';ACC.msg='';if(!e){ACC.err='Type your email first, then tap Forgot password.';return reSheet()}
+ try{await C.reset(e);ACC.msg='Check your email for a link to set a new password.'}catch(x){ACC.err=accErr(x)}reSheet()}
+sheet.addEventListener('input',e=>{if(sheetKind!=='settings')return;const t=e.target;if(t.id==='acc-email')ACC.email=t.value;if(t.id==='acc-pw')ACC.pw=t.value});
+sheet.addEventListener('submit',e=>{e.preventDefault();accGo()});
 function openSettings(){resetC=false;restoreErr='';openSheet('settings',renderSettings)}
-function renderSettings(){sheet.innerHTML=shell('Settings',`<div class="panel layout" style="margin-top:0"><h3>Layout</h3><div class="seg">${[['auto','Automatic'],['ph','Phone'],['lp','Tablet']].map(([v,l])=>`<button data-a="lay" data-v="${v}" aria-pressed="${layoutPref===v}">${l}</button>`).join('')}</div></div>${notifyRow()}
+function renderSettings(){sheet.innerHTML=shell('Settings',`${accountPanel()}<div class="panel layout"><h3>Layout</h3><div class="seg">${[['auto','Automatic'],['ph','Phone'],['lp','Tablet']].map(([v,l])=>`<button data-a="lay" data-v="${v}" aria-pressed="${layoutPref===v}">${l}</button>`).join('')}</div></div>${notifyRow()}
  <div class="panel" style="padding:4px 16px">
  <button class="tgl" role="switch" aria-checked="${S.set.showDone}" data-a="set-t" data-v="showDone">Show completed habits<i></i></button>
  <button class="tgl" role="switch" aria-checked="${S.set.mon}" data-a="set-t" data-v="mon" style="border-top:1px solid var(--line)">Week starts on Monday<i></i></button></div>
@@ -893,6 +922,11 @@ const A={
  reset:()=>{if(!resetC){resetC=true;return reSheet()}S=fresh();S.set.plan16=true;save(true);sel=T0();closeSheet();render();scrollStripToToday();toast('All data reset')},
  'p-start':v=>{const p=PROGRAMS.find(x=>x.id===v);let added=0;for(const ph of p.habits){if(S.habits.some(h=>h.name.trim().toLowerCase()===ph.name.toLowerCase()))continue;S.habits.push({id:uid(),name:ph.name,icon:ph.icon,color:ph.color,tod:[ph.tod],rep:{t:'days',d:[0,1,2,3,4,5,6]},goal:ph.goal||1,unit:ph.unit||'',rem:'',timer:ph.timer||0,note:`Part of the ${p.title} program`,paused:false,created:T0(),kind:ph.kind||'habit',book:'',author:'',bookPages:0});added++}
   S.joined[v]=T0();save();render();toast(`${p.title} started${added?`, ${added} habit${added>1?'s':''} added`:''}`)},
+ 'acc-go':()=>accGo(),
+ 'acc-mode':()=>{ACC.mode=ACC.mode==='up'?'in':'up';ACC.err='';ACC.msg='';reSheet()},
+ 'acc-reset':()=>accReset(),
+ 'acc-google':async()=>{if(!CLOUD||ACC.busy)return;ACC.err='';ACC.busy=true;reSheet();try{await CLOUD.google();toast('Signed in. Syncing your habits')}catch(x){ACC.err=x&&x.code==='auth/popup-closed-by-user'?'':x&&x.code==='auth/unauthorized-domain'?'This website isn’t on the Firebase authorized domains list yet.':accErr(x)}ACC.busy=false;reSheet()},
+ 'acc-out':async()=>{try{await CLOUD.signOut()}catch(e){toast('Could not sign out. Try again.')}},
  'p-leave':v=>{const p=PROGRAMS.find(x=>x.id===v),j=S.joined[v];delete S.joined[v];save();render();toast(`Left ${p.title}`,()=>{S.joined[v]=j;save();render()})}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();f(b.dataset.v,b,e)}});
@@ -911,6 +945,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tab==='to
 render();renderPods(false);scrollStripToToday();
 mqPhone.addEventListener('change',()=>{if(layoutPref!=='auto')return;applyLayout();render();renderPods(false);scrollStripToToday()});
 initNative();
+startSync();
 }
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
